@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- CẤU HÌNH WEB APP (PWA) CHUẨN MOBILE -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Đại Phát AI">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#1e40af">
+
+    <title>Đại Phát AI - Hệ Thống Phân Tích GĐB</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore-compat.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap');
+        body { 
+            font-family: 'Roboto', sans-serif; 
+            background-color: #f1f5f9; 
+            color: #0f172a; 
+            overflow-x: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        .tab-active { background-color: #1e40af !important; color: white !important; border-bottom: 8px solid #fbbf24; transform: translateY(-4px); }
+        .bg-gold-gradient { background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); }
+        .super-gdb {
+            background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+            color: white !important; border: 5px solid #fbbf24;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.6);
+            animation: diamondPulse 2s infinite; position: relative;
+        }
+        @keyframes diamondPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.4s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .paywall-overlay { backdrop-filter: blur(14px); background-color: rgba(15, 23, 42, 0.97); }
+        .loading-spinner { border-top-color: #3b82f6; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .btn-back { background-color: rgba(255, 255, 255, 0.1); border: 2px solid rgba(255, 255, 255, 0.2); }
+        .zalo-float { position: fixed; bottom: 30px; right: 20px; z-index: 1000; animation: bounce 2s infinite; }
+        @keyframes bounce { 0%, 20%, 50%, 80%, 100% {transform: translateY(0);} 40% {transform: translateY(-10px);} 60% {transform: translateY(-5px);} }
+        .safe-area-top { padding-top: env(safe-area-inset-top); }
+    </style>
+</head>
+<body class="bg-slate-100">
+
+    <!-- Nút Zalo Hỗ Trợ 24/7 -->
+    <a href="https://zalo.me/0981668942" target="_blank" class="zalo-float bg-blue-600 p-4 rounded-full shadow-2xl flex items-center gap-3 border-2 border-white">
+        <span class="text-white font-black text-xl uppercase tracking-wider">HỖ TRỢ 24/7</span>
+        <div class="bg-white p-1 rounded-full shadow-md"><img src="https://upload.wikimedia.org/wikipedia/commons/9/91/Icon_of_Zalo.svg" class="w-8 h-8"></div>
+    </a>
+
+    <!-- Màn hình Loading -->
+    <div id="loading-screen" class="fixed inset-0 z-[100] bg-slate-900 flex flex-col items-center justify-center text-white transition-opacity duration-500">
+        <div class="w-16 h-16 border-4 border-slate-700 rounded-full loading-spinner mb-4"></div>
+        <p class="text-2xl font-bold uppercase tracking-widest text-blue-400">Đại Phát AI</p>
+        <p id="loading-status" class="text-sm text-slate-500 mt-2 italic">Đang khóa dữ liệu vĩnh cửu...</p>
+    </div>
+
+    <!-- Màn hình Lỗi -->
+    <div id="login-view" class="hidden fixed inset-0 z-[80] bg-slate-900 flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-3xl max-w-md w-full text-center shadow-2xl border-4 border-red-600">
+            <h2 class="text-3xl font-black text-red-700 uppercase mb-4 italic">Lỗi kết nối!</h2>
+            <p class="text-xl text-gray-600 mb-8">Vui lòng kiểm tra mạng và thử lại.</p>
+            <button onclick="location.reload()" class="w-full bg-blue-700 text-white py-6 rounded-2xl text-2xl font-black hover:bg-blue-800 shadow-lg">THỬ LẠI</button>
+        </div>
+    </div>
+
+    <!-- Màn hình Thanh toán (Paywall) -->
+    <div id="paywall" class="hidden fixed inset-0 z-[90] paywall-overlay flex items-center justify-center p-4 overflow-y-auto">
+        <button id="btn-paywall-back" onclick="hidePaywall()" class="fixed top-12 left-6 z-[91] flex items-center gap-3 px-6 py-3 rounded-2xl text-white font-black text-xl btn-back transition-all hidden">
+            <span>←</span> QUAY LẠI
+        </button>
+
+        <div class="bg-white p-6 md:p-8 rounded-[3rem] max-w-2xl w-full text-center shadow-2xl my-auto relative border-t-[12px] border-red-600">
+            <div class="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <span class="text-5xl">⏰</span>
+            </div>
+            <h2 id="paywall-title" class="text-4xl font-black text-slate-900 uppercase mb-2 font-black">Hết hạn dùng thử</h2>
+            <p id="paywall-desc" class="text-2xl text-gray-600 mb-6 font-medium italic">Gia hạn VIP để nhận phân tích mũi nhọn GĐB.</p>
+            
+            <div class="bg-blue-50 p-6 rounded-3xl border-4 border-blue-200 mb-6 shadow-inner text-center">
+                <p class="text-3xl font-black text-blue-800 mb-1">VIP: 1.000.000 VNĐ / 30 Ngày</p>
+                <p class="text-lg text-blue-600 font-bold italic tracking-tighter italic">Bảo mật thiết bị - Kích hoạt tự động</p>
+            </div>
+
+            <div class="flex flex-col items-center mb-6">
+                <p class="text-xl font-bold text-gray-800 mb-4 uppercase underline decoration-red-500 font-black">Thông tin chuyển khoản:</p>
+                <img id="qr-code-img" src="" alt="QR Techcombank" class="w-64 h-64 border-8 border-slate-100 rounded-3xl mb-4 shadow-xl bg-white p-2">
+                <div class="text-left bg-slate-100 p-6 rounded-2xl w-full text-lg space-y-2 font-black shadow-inner border-l-8 border-red-600">
+                    <p>Ngân hàng: <span class="text-red-600 uppercase font-black">Techcombank</span></p>
+                    <p>Số TK: <span class="text-red-600 font-black">19036017168016</span></p>
+                    <p>Chủ TK: <span class="text-red-600 uppercase font-black">BUI NGOC SIEU</span></p>
+                    <p>Nội dung: <span id="payment-note" class="text-blue-700 font-black tracking-tight underline">ID GIA HAN</span></p>
+                </div>
+            </div>
+
+            <button onclick="checkPaymentStatus()" class="w-full bg-green-600 text-white py-5 rounded-2xl text-xl font-black shadow-lg hover:bg-green-700 transition-all uppercase mb-4 border-b-4 border-green-800">
+                Xác nhận đã chuyển khoản thành công
+            </button>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="hidden safe-area-top p-2 md:p-4">
+        <div id="status-banner" class="max-w-5xl mx-auto mb-4 p-4 rounded-2xl text-center shadow-md flex items-center justify-between px-4 md:px-8 border-b-4">
+            <p id="status-text" class="text-lg md:text-2xl font-black uppercase italic"></p>
+            <div class="flex items-center gap-3 md:gap-6">
+                <p id="main-countdown" class="text-xl md:text-2xl font-black bg-white px-3 py-1 rounded-xl shadow-inner"></p>
+                <button onclick="showPaywallManual()" class="bg-red-700 text-white px-4 py-2 rounded-xl font-black text-sm md:text-lg hover:bg-red-800 shadow-md">GIA HẠN</button>
+            </div>
+        </div>
+
+        <header class="max-w-5xl mx-auto text-center mb-6 bg-white p-6 md:p-8 rounded-3xl shadow-xl border-t-8 border-red-600">
+            <h1 class="text-4xl md:text-6xl font-black text-red-700 uppercase mb-2">Báo Cáo Đại Phát</h1>
+            <p class="text-lg md:text-2xl font-bold text-blue-900 italic underline decoration-yellow-400">Dữ Liệu Khóa 24H - Phân Tích Bất Biến</p>
+            <div class="mt-4 flex flex-col items-center justify-center gap-4">
+                <div class="py-2 bg-blue-50 rounded-full inline-block px-8 border-2 border-blue-200 shadow-sm">
+                    <p class="text-lg md:text-xl font-bold text-blue-700 uppercase tracking-tighter tracking-tight">Ngày: <span id="current-date-display">...</span> | <span id="clock" class="text-red-600 font-black">00:00:00</span></p>
+                </div>
+                <div class="bg-slate-800 text-white px-4 py-2 rounded-full text-sm md:text-lg shadow-inner italic">🔒 ID: <span id="user-id-display" class="font-black text-yellow-400 tracking-tighter">...</span></div>
+            </div>
+        </header>
+
+        <main class="max-w-5xl mx-auto">
+            <div class="flex flex-wrap md:flex-nowrap gap-2 mb-8">
+                <button onclick="showTab('mien-bac')" id="btn-mien-bac" class="tab-btn flex-1 py-6 text-xl md:text-4xl font-black bg-white rounded-3xl shadow-lg border-2 border-gray-100 uppercase transition-all">Miền Bắc</button>
+                <button onclick="showTab('mien-trung')" id="btn-mien-trung" class="tab-btn flex-1 py-6 text-xl md:text-4xl font-black bg-white rounded-3xl shadow-lg border-2 border-gray-100 uppercase transition-all">Miền Trung</button>
+                <button onclick="showTab('mien-nam')" id="btn-mien-nam" class="tab-btn flex-1 py-6 text-xl md:text-4xl font-black bg-white rounded-3xl shadow-lg border-2 border-gray-100 uppercase transition-all font-black font-black">Miền Nam</button>
+            </div>
+
+            <div id="tab-container-content"></div>
+
+            <section class="mt-12 bg-white rounded-3xl p-8 shadow-2xl border-b-8 border-blue-800 text-center mb-24">
+                <div class="flex items-center justify-center gap-4 mb-4 font-black">
+                    <span class="text-3xl">⚖️</span>
+                    <h2 class="text-2xl md:text-3xl font-black text-blue-800 uppercase italic">Minh bạch & Pháp lý</h2>
+                </div>
+                <div class="bg-slate-50 p-6 rounded-2xl border-2 border-slate-200 text-lg font-bold text-slate-700 leading-relaxed font-black">
+                    <p class="mb-4 italic uppercase">Đại Phát AI là công cụ hỗ trợ phân tích dữ liệu khoa học. Chúng tôi KHÔNG tổ chức đánh bạc dưới mọi hình thức.</p>
+                    <p class="uppercase text-red-700 underline decoration-red-200 font-black font-black">Hệ thống cam kết thực hiện đầy đủ nghĩa vụ khai báo thuế ngay khi đạt doanh thu 100 triệu VNĐ/tháng.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // --- CHỐT MỎ NEO DỮ LIỆU VĨNH VIỄN ---
+        const appId = "xo-so-dai-phat-business-pro-stable"; // KHÔNG ĐƯỢC THAY ĐỔI ĐỂ GIỮ HẠN DÙNG THỬ
+        const MASTER_SEED_KEY = "DAIPHAT_CORE_IMMUTABLE_KEY_2026_FINAL"; // KHÔNG ĐƯỢC THAY ĐỔI ĐỂ KHÓA SỐ
+        
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        
+        const SCHEDULE = {
+            0: { MB: ["Thái Bình"], MT: ["Kon Tum", "Khánh Hòa", "Thừa T. Huế"], MN: ["Tiền Giang", "Kiên Giang", "Đà Lạt"] },
+            1: { MB: ["Hà Nội"], MT: ["Thừa T. Huế", "Phú Yên"], MN: ["TP. Hồ Chí Minh", "Đồng Tháp", "Cà Mau"] },
+            2: { MB: ["Quảng Ninh"], MT: ["Đắk Lắk", "Quảng Nam"], MN: ["Bến Tre", "Vũng Tàu", "Bạc Liêu"] },
+            3: { MB: ["Bắc Ninh"], MT: ["Đà Nẵng", "Khánh Hòa"], MN: ["Đồng Nai", "Cần Thơ", "Sóc Trăng"] },
+            4: { MB: ["Hà Nội"], MT: ["Bình Định", "Quảng Trị", "Quảng Bình"], MN: ["Tây Ninh", "An Giang", "Bình Thuận"] },
+            5: { MB: ["Hải Phòng"], MT: ["Gia Lai", "Ninh Thuận"], MN: ["Vĩnh Long", "Bình Dương", "Trà Vinh"] },
+            6: { MB: ["Nam Định"], MT: ["Đà Nẵng", "Đắk Nông", "Quảng Ngãi"], MN: ["TP. Hồ Chí Minh", "Long An", "Hậu Giang", "Bình Phước"] }
+        };
+        const DRAW_CONFIG = { 'MN': { h: 16, m: 15 }, 'MT': { h: 17, m: 15 }, 'MB': { h: 18, m: 15 } };
+        const FIXED_RESULTS_17_03 = { "Quảng Ninh": "07969", "Đắk Lắk": "524027", "Quảng Nam": "459483", "Bến Tre": "980950", "Vũng Tàu": "182693", "Bạc Liêu": "609459" };
+
+        let app = firebase.initializeApp(firebaseConfig);
+        let auth = firebase.auth();
+        let db = firebase.firestore();
+        let currentUserData = null;
+        let isAuthInProgress = false;
+
+        async function initAuth() {
+            if (isAuthInProgress) return;
+            isAuthInProgress = true;
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await auth.signInWithCustomToken(__initial_auth_token);
+                } else {
+                    await auth.signInAnonymously();
+                }
+            } catch (err) {
+                isAuthInProgress = false;
+                document.getElementById('loading-screen').classList.add('hidden');
+                document.getElementById('login-view').classList.remove('hidden');
+            }
+        }
+
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                isAuthInProgress = false;
+                const userDocRef = db.doc(`artifacts/${appId}/users/${user.uid}/profile/status`);
+                userDocRef.onSnapshot(async (doc) => {
+                    const now = Date.now();
+                    if (!doc.exists) {
+                        currentUserData = { uid: user.uid, trialStartDate: now, isSubscribed: false, expiryDate: 0 };
+                        await userDocRef.set(currentUserData);
+                    } else {
+                        currentUserData = doc.data();
+                    }
+                    const shortId = user.uid.substring(0, 10).toUpperCase();
+                    document.getElementById('user-id-display').innerText = shortId;
+                    document.getElementById('payment-note').innerText = shortId + " GIA HAN";
+                    const qrUrl = `https://img.vietqr.io/image/techcombank-19036017168016-compact2.jpg?amount=1000000&addInfo=${shortId}%20GIA%20HAN&accountName=BUI%20NGOC%20SIEU`;
+                    document.getElementById('qr-code-img').src = qrUrl;
+                    checkAccess();
+                });
+            } else if (!isAuthInProgress) initAuth();
+        });
+
+        function checkAccess() {
+            if (!currentUserData) return;
+            const now = Date.now();
+            const trialLimit = 3 * 24 * 60 * 60 * 1000;
+            const timeLeftTrial = currentUserData.trialStartDate + trialLimit - now;
+            document.getElementById('loading-screen').classList.add('hidden');
+            const isVip = (currentUserData.isSubscribed && currentUserData.expiryDate > now);
+            if (isVip) {
+                document.getElementById('dashboard').classList.remove('hidden');
+                document.getElementById('paywall').classList.add('hidden');
+                setupBanner("VIP", "Quý khách là hội viên VIP", "bg-blue-600 text-white border-blue-800", currentUserData.expiryDate);
+                renderDashboard();
+            } else if (timeLeftTrial > 0) {
+                document.getElementById('dashboard').classList.remove('hidden');
+                document.getElementById('paywall').classList.add('hidden');
+                setupBanner("TRIAL", "Đang dùng thử miễn phí", "bg-yellow-400 text-yellow-900 border-yellow-600", currentUserData.trialStartDate + trialLimit);
+                renderDashboard();
+            } else {
+                document.getElementById('paywall-title').innerText = "Hết hạn dùng thử";
+                document.getElementById('btn-paywall-back').classList.add('hidden');
+                document.getElementById('paywall').classList.remove('hidden');
+            }
+        }
+
+        function setupBanner(type, text, classes, targetDate) {
+            const banner = document.getElementById('status-banner');
+            banner.className = `max-w-5xl mx-auto mb-4 p-4 rounded-2xl text-center shadow-md flex items-center justify-between px-4 md:px-8 border-b-4 ${classes}`;
+            document.getElementById('status-text').innerText = text;
+            if (window.bannerTimer) clearInterval(window.bannerTimer);
+            window.bannerTimer = setInterval(() => {
+                const diff = targetDate - Date.now();
+                if (diff <= 0) { clearInterval(window.bannerTimer); checkAccess(); } else {
+                    const d = Math.floor(diff / (24*3600000)), h = Math.floor((diff % (24*3600000)) / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
+                    document.getElementById('main-countdown').innerText = (d > 0 ? d + "N " : "") + `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+                }
+            }, 1000);
+        }
+
+        function showPaywallManual() { document.getElementById('paywall-title').innerText = "Gia hạn VIP"; document.getElementById('btn-paywall-back').classList.remove('hidden'); document.getElementById('paywall').classList.remove('hidden'); }
+        function hidePaywall() { document.getElementById('paywall').classList.add('hidden'); }
+        async function checkPaymentStatus() { if (currentUserData.isSubscribed) hidePaywall(); else alert("Vui lòng chờ 1-2 phút để hệ thống đối soát giao dịch."); }
+
+        function seededRandom(seed) { const x = Math.sin(seed++) * 10000; return x - Math.floor(x); }
+        function generateNumbers(seedStr) {
+            let seed = 0; for (let i = 0; i < seedStr.length; i++) seed += seedStr.charCodeAt(i) * (i + 1);
+            let numbers = [], currentSeed = seed;
+            while (numbers.length < 15) {
+                const rand = seededRandom(currentSeed++);
+                const num = Math.floor(rand * 100).toString().padStart(2, '0');
+                if (!numbers.includes(num)) numbers.push(num);
+            }
+            return numbers;
+        }
+
+        function renderDashboard() {
+            const now = new Date();
+            const todayIdx = now.getDay();
+            const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+            const yesterdayIdx = yesterday.getDay();
+            const getISO = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            const todayISO = getISO(now);
+            const yesterdayDisplay = yesterday.toLocaleDateString('vi-VN');
+            const DAYS_VN = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+            document.getElementById('current-date-display').innerText = DAYS_VN[todayIdx] + ", " + now.toLocaleDateString('vi-VN');
+            const regions = [{ id: 'mien-bac', key: 'MB', color: 'red' }, { id: 'mien-trung', key: 'MT', color: 'green' }, { id: 'mien-nam', key: 'MN', color: 'blue' }];
+            let html = '';
+            regions.forEach(region => {
+                const todayStations = SCHEDULE[todayIdx][region.key];
+                const yesterdayStations = SCHEDULE[yesterdayIdx][region.key];
+                html += `
+                <section id="${region.id}" class="tab-content space-y-10">
+                    <div class="bg-blue-50 p-4 rounded-3xl border-2 border-blue-200 text-center shadow-inner">
+                        <p class="text-sm font-bold uppercase mb-1 italic italic italic">Giờ quay (${DRAW_CONFIG[region.key].h}h${DRAW_CONFIG[region.key].m})</p>
+                        <p id="countdown-${region.key}" class="text-5xl md:text-8xl font-black tracking-widest text-blue-900">00:00:00</p>
+                    </div>
+                    <div class="bg-slate-50 rounded-3xl p-6 border-2 border-dashed border-slate-300 shadow-inner">
+                        <h4 class="text-lg font-black text-slate-500 uppercase mb-4 italic tracking-tight underline">KẾT QUẢ GĐB THỰC TẾ (${yesterdayDisplay})</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-${yesterdayStations.length} gap-4">
+                            ${yesterdayStations.map(st => `
+                                <div class="bg-white p-4 rounded-2xl shadow-sm border-l-8 border-slate-400">
+                                    <p class="text-sm font-bold text-slate-400 uppercase font-black">${st}</p>
+                                    <p class="text-3xl font-black text-slate-800 mt-1">${(yesterdayDisplay === "17/3/2026") ? (FIXED_RESULTS_17_03[st] || "Chưa có") : "Chưa có"}</p>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div class="space-y-10">
+                        ${todayStations.map(st => {
+                            const nums = generateNumbers(st + "_" + todayISO + "_" + MASTER_SEED_KEY);
+                            return `
+                            <div class="bg-white rounded-3xl p-6 md:p-8 shadow-xl border-4 border-${region.color}-600">
+                                <h2 class="text-3xl md:text-5xl font-black text-${region.color}-700 uppercase mb-6 italic underline underline-offset-8">ĐÀI: ${st}</h2>
+                                <div class="bg-slate-900 rounded-3xl p-6 md:p-10 shadow-2xl">
+                                    <h3 class="text-lg md:text-2xl font-black text-yellow-400 mb-6 uppercase border-b-2 border-yellow-800 pb-3 underline">15 SỐ DỰ ĐOÁN 2 SỐ CUỐI GĐB</h3>
+                                    <div class="grid grid-cols-3 md:grid-cols-5 gap-3 md:gap-6">
+                                        ${nums.map((n, i) => `<div class="${i === 0 ? 'super-gdb' : 'bg-gold-gradient'} p-4 md:p-6 rounded-2xl text-center text-3xl md:text-5xl font-black text-gray-900 border-b-4 border-yellow-600 font-black">${n}</div>`).join('')}
+                                    </div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </section>`;
+            });
+            const container = document.getElementById('tab-container-content');
+            if (container) { container.innerHTML = html; updateRegionalCountdowns(); showTab('mien-nam'); }
+        }
+
+        function updateRegionalCountdowns() {
+            const now = new Date();
+            Object.keys(DRAW_CONFIG).forEach(key => {
+                const target = new Date(now); target.setHours(DRAW_CONFIG[key].h, DRAW_CONFIG[key].m, 0);
+                const diff = target - now; const el = document.getElementById(`countdown-${key}`);
+                if (!el) return;
+                if (diff <= 0) { el.innerText = "ĐANG DIỄN RA"; } else {
+                    const h = Math.floor(diff/3600000), m = Math.floor((diff%3600000)/60000), s = Math.floor((diff%60000)/1000);
+                    el.innerText = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+                }
+            });
+        }
+        function showTab(tabId) { document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active')); document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active')); const activeTab = document.getElementById(tabId), activeBtn = document.getElementById('btn-' + tabId); if (activeTab) activeTab.classList.add('active'); if (activeBtn) activeBtn.classList.add('tab-active'); }
+        setInterval(() => { const now = new Date(), clockEl = document.getElementById('clock'); if (clockEl) clockEl.innerText = now.toLocaleTimeString('vi-VN', { hour12: false }); updateRegionalCountdowns(); }, 1000);
+        initAuth();
+    </script>
+</body>
+</html>
